@@ -78,7 +78,32 @@ export const startServer = async (
     port: config.server.port,
     hostname: config.server.host || undefined,
     idleTimeout: idleSeconds(config.server.idleTimeout),
-    fetch: sidecar.fetch,
+    async fetch(req) {
+      if (!config.server.cors?.enabled) {
+        return sidecar.fetch(req);
+      }
+
+      if (req.method === "OPTIONS") {
+        const res = new Response(null, { status: 204 });
+        res.headers.set("Access-Control-Allow-Origin", config.server.cors.allowOrigin);
+        res.headers.set("Access-Control-Allow-Methods", config.server.cors.allowMethods);
+        res.headers.set("Access-Control-Allow-Headers", config.server.cors.allowHeaders);
+        res.headers.set("Access-Control-Expose-Headers", config.server.cors.exposeHeaders);
+        return res;
+      }
+
+      const upstream = await sidecar.fetch(req);
+      const res = new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: upstream.headers,
+      });
+      res.headers.set("Access-Control-Allow-Origin", config.server.cors.allowOrigin);
+      res.headers.set("Access-Control-Allow-Methods", config.server.cors.allowMethods);
+      res.headers.set("Access-Control-Allow-Headers", config.server.cors.allowHeaders);
+      res.headers.set("Access-Control-Expose-Headers", config.server.cors.exposeHeaders);
+      return res;
+    },
   });
 
   logger.info(

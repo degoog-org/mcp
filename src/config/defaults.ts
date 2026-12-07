@@ -11,6 +11,14 @@ import {
 export const DEFAULT_CONFIG_PATH = "/data/mcp.yml";
 export const DEFAULT_DEGOOG_URL = "http://degoog:4444";
 export const DEFAULT_PORT = 4443;
+export const DEFAULT_CORS_CONFIG = {
+  enabled: false,
+  allowOrigin: "*",
+  allowMethods: "GET, POST, PUT, DELETE, OPTIONS",
+  allowHeaders:
+    "Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Authorization",
+  exposeHeaders: "Mcp-Session-Id, MCP-Protocol-Version",
+} as const;
 
 export const DEFAULT_CONFIG: McpConfig = {
   server: {
@@ -18,6 +26,7 @@ export const DEFAULT_CONFIG: McpConfig = {
     port: DEFAULT_PORT,
     authTokenEnv: "DEGOOG_MCP_AUTH_TOKEN",
     idleTimeout: 255000,
+    cors: { ...DEFAULT_CORS_CONFIG },
   },
   degoog: {
     url: DEFAULT_DEGOOG_URL,
@@ -103,6 +112,12 @@ server:
   port: 4443
   authTokenEnv: DEGOOG_MCP_AUTH_TOKEN
   idleTimeout: 255000 # bun caps the socket idle timeout at 255000
+  cors:
+    enabled: false
+    allowOrigin: "*"
+    allowMethods: "GET, POST, PUT, DELETE, OPTIONS"
+    allowHeaders: "Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Authorization"
+    exposeHeaders: "Mcp-Session-Id, MCP-Protocol-Version"
 
 degoog:
   url: "${DEFAULT_DEGOOG_URL}"
