@@ -3,10 +3,17 @@ import type { ApiSchema } from "./api-docs.ts";
 
 export type ZodShape = Record<string, z.ZodType>;
 
-const stringEnum = (values: readonly unknown[]): z.ZodType | null =>
-  values.length && values.every((value) => typeof value === "string")
+type Literal = string | number | boolean | null;
+
+const isLiteral = (value: unknown): value is Literal =>
+  value === null || ["string", "number", "boolean"].includes(typeof value);
+
+const listedValues = (values: readonly unknown[]): z.ZodType | null => {
+  if (!values.length || !values.every(isLiteral)) return null;
+  return values.every((value) => typeof value === "string")
     ? z.enum(values as [string, ...string[]])
-    : null;
+    : z.literal(values as Literal[]);
+};
 
 const bounded = (base: z.ZodNumber, schema: ApiSchema): z.ZodNumber => {
   let out = base;
@@ -16,7 +23,7 @@ const bounded = (base: z.ZodNumber, schema: ApiSchema): z.ZodNumber => {
 };
 
 const baseOf = (schema: ApiSchema): z.ZodType => {
-  const listed = schema.enum ? stringEnum(schema.enum) : null;
+  const listed = schema.enum ? listedValues(schema.enum) : null;
   if (listed) return listed;
 
   switch (schema.type) {

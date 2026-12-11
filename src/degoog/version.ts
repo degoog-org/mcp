@@ -81,7 +81,7 @@ export const versionNote = (degoog: DegoogVersion): string => {
     case VersionState.Supported:
       return `Degoog ${degoog.version} is supported, this MCP needs ${degoog.minimum} or newer.`;
     case VersionState.TooOld:
-      return `Degoog ${degoog.version ?? "at this URL"} is older than ${degoog.minimum}, the oldest version this MCP supports. Tell the user to update Degoog, search filters and the api tool stay off until they do.`;
+      return `Degoog ${degoog.version ?? "at this URL"} is older than ${degoog.minimum}, the oldest version this MCP supports. Tell the user to update Degoog.`;
     default:
       return `Could not read the Degoog version. This MCP needs Degoog ${degoog.minimum} or newer.`;
   }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CacheNamespace, cacheKey } from "../src/cache/keys.ts";
 import { createCache } from "../src/cache/memory.ts";
+import { remember } from "../src/cache/remember.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import type { CacheConfig } from "../src/config/schema.ts";
 
@@ -39,6 +40,41 @@ describe("cache keys", () => {
 
     expect(base).not.toBe(cacheKey(CacheNamespace.Search, { query: "bun", page: 2 }));
     expect(base).not.toBe(cacheKey(CacheNamespace.Search, { query: "deno", page: 1 }));
+  });
+
+  test("separators inside a value cannot fake another key", () => {
+    const one = cacheKey(CacheNamespace.Search, { filters: { a: "1,b=2" } });
+    const two = cacheKey(CacheNamespace.Search, { filters: { a: "1", b: "2" } });
+
+    expect(one).not.toBe(two);
+  });
+});
+
+describe("remember", () => {
+  test("overlapping loads for one key share a single load", async () => {
+    const cache = createCache(cacheConfig());
+    let loads = 0;
+    const load = async () => {
+      loads += 1;
+      await Bun.sleep(5);
+      return { value: loads, ttlMs: 1000 };
+    };
+
+    const values = await Promise.all([remember(cache, "k", load), remember(cache, "k", load)]);
+
+    expect(loads).toBe(1);
+    expect(values).toEqual([1, 1]);
+  });
+
+  test("a later miss can load again once the first one settled", async () => {
+    const cache = createCache(cacheConfig());
+    let loads = 0;
+    const load = async () => ({ value: ++loads, ttlMs: 1 });
+
+    await remember(cache, "k", load);
+    await Bun.sleep(5);
+
+    expect(await remember(cache, "k", load)).toBe(2);
   });
 });
 

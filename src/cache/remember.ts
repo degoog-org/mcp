@@ -8,6 +8,8 @@ export interface Remembered<T> {
   ttlMs: number;
 }
 
+const loading = new WeakMap<MemoryCache, Map<string, Promise<unknown>>>();
+
 export const remember = async <T>(
   cache: MemoryCache,
   key: string,
@@ -16,7 +18,17 @@ export const remember = async <T>(
   const hit = cache.get<{ value: T }>(key);
   if (hit) return hit.value;
 
-  const { value, ttlMs } = await load();
-  cache.set(key, { value }, ttlMs);
-  return value;
+  const inFlight = loading.get(cache) ?? new Map<string, Promise<unknown>>();
+  loading.set(cache, inFlight);
+  const running = inFlight.get(key) as Promise<T> | undefined;
+  if (running) return running;
+
+  const started = load()
+    .then(({ value, ttlMs }) => {
+      cache.set(key, { value }, ttlMs);
+      return value;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, started);
+  return started;
 };

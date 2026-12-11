@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import type { ApiCatalogue } from "../degoog/api-docs.ts";
+import { loadApiDocs, type ApiCatalogue } from "../degoog/api-docs.ts";
 import { filterShape } from "../degoog/search-filters.ts";
 import type { ToolResult } from "../output/structured.ts";
 import { apiDescription, apiShape, callableOperations, runApiTool, type ApiArgs } from "./api.ts";
@@ -146,7 +146,9 @@ export const registerTools = (
       inputSchema: apiShape,
       annotations: READ_ONLY,
     },
-    async (args, extra) =>
-      asCallResult(await runApiTool(ctx, operations, args as ApiArgs, extra.signal)),
+    async (args, extra) => {
+      const current = callableOperations(await loadApiDocs(ctx.client, ctx.cache, extra.signal));
+      return asCallResult(await runApiTool(ctx, current, args as ApiArgs, extra.signal));
+    },
   );
 };

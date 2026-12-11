@@ -42,6 +42,26 @@ describe("request shaping", () => {
   });
 });
 
+describe("deadlines", () => {
+  test("a body that stalls after the headers still times out", async () => {
+    const server = serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(new TextEncoder().encode('{"version":')),
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    const client = createClient(mergeConfig({ degoog: { url: server.url, timeout: 100 } }).degoog);
+
+    await expect(client.json({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+    await expect(client.text({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+
+    await server.stop();
+  });
+});
+
 describe("search calls", () => {
   test("uses GET without engines and POST with engines", async () => {
     const server = serveFake(() => Response.json(fakeSearch([])));

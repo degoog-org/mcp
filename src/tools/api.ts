@@ -115,19 +115,18 @@ export const runApiTool = async (
   if (!path) return errorResult(ToolErrorKind.Input, "every path parameter needs a plain value");
 
   try {
-    const response = await ctx.client.raw({
+    const response = await ctx.client.text({
       path,
       method: op.method === "POST" ? "POST" : "GET",
       query: asQuery(valuesOf(query)),
       body: op.method === "POST" ? valuesOf(body) : undefined,
       signal,
     });
-    const raw = await response.text();
-    const text = readable(raw, op.response === "json");
+    const text = readable(response.text, op.response === "json");
     const truncated = text.length > API_RESULT_MAX_CHARS;
     const shown = truncated ? text.slice(0, API_RESULT_MAX_CHARS) : text;
 
-    logger.debug(LOG_NS, `operation=${op.id} status=${response.status} chars=${raw.length}`);
+    logger.debug(LOG_NS, `operation=${op.id} status=${response.status} chars=${response.text.length}`);
 
     if (!response.ok) {
       return errorResult(
@@ -141,7 +140,7 @@ export const runApiTool = async (
       operation: op.id,
       status: response.status,
       truncated,
-      chars: raw.length,
+      chars: response.text.length,
     });
   } catch (err) {
     logger.warn(LOG_NS, `operation ${op.id} failed`, err);

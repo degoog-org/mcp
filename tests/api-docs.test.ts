@@ -51,6 +51,17 @@ describe("loading the docs", () => {
     }
   });
 
+  test("malformed operations are skipped, the rest still load", async () => {
+    docsAnswer = () =>
+      Response.json({ ...fakeDocs(), operations: [null, { id: 1 }, ...fakeDocs().operations] });
+    try {
+      const ctx = makeCtx(degoog.url);
+      expect((await loadApiDocs(ctx.client, ctx.cache))?.operations).toEqual(fakeDocs().operations);
+    } finally {
+      docsAnswer = () => Response.json(fakeDocs());
+    }
+  });
+
   test("something that is not a catalogue is ignored", async () => {
     docsAnswer = () => Response.json({ hello: "world" });
     try {
@@ -72,6 +83,16 @@ describe("schemas", () => {
     const time = toZod({ type: "string", enum: ["any", "week"] });
     expect(time.safeParse("week").success).toBe(true);
     expect(time.safeParse("fortnight").success).toBe(false);
+  });
+
+  test("enums that are not strings are enforced too", () => {
+    const level = toZod({ type: "integer", enum: [0, 1, 2] });
+    expect(level.safeParse(2).success).toBe(true);
+    expect(level.safeParse(3).success).toBe(false);
+
+    const flag = toZod({ type: "boolean", enum: [true] });
+    expect(flag.safeParse(true).success).toBe(true);
+    expect(flag.safeParse(false).success).toBe(false);
   });
 
   test("objects only demand the fields Degoog marks required", () => {

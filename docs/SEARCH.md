@@ -20,7 +20,7 @@ It normalizes the fields, merges results that resolve to the same URL and unions
 
 ## Filters
 
-Every filter Degoog's search route accepts shows up on `search`, `bundle_search`, `deep_search` and `retry_engine`: language, region, time range, dates, image filters, safe search, whatever your version has. They are read from Degoog's `/api/docs` when a session opens, with the allowed values and descriptions Degoog publishes, so a value Degoog would not accept is rejected before the call goes out. Upgrade Degoog and the next session picks up the new filters.
+Every filter Degoog's search route accepts shows up on `search`, `bundle_search`, `deep_search` and `retry_engine`: language, region, time range, dates, image filters, safe search, whatever your version has. They are read from Degoog's `/api/docs` when a session opens, with the allowed values and descriptions Degoog publishes, so a value Degoog would not accept is rejected before the call goes out. Upgrade Degoog and sessions opened once the five minute docs cache has expired pick up the new filters.
 
 ## What it will not do
 

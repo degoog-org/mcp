@@ -14,7 +14,7 @@ export interface Compatibility {
 const docsLine = (docs: ApiCatalogue | null, degoog: DegoogVersion, operations: number): string[] => {
   if (docs) return [`Degoog API docs loaded, ${operations} extra operations callable through ${ToolName.Api}.`];
   if (degoog.state === VersionState.TooOld) return [];
-  return [`Degoog refused its API docs, so search filters and ${ToolName.Api} are off. Check the Degoog API key.`];
+  return [`Degoog's API docs are unavailable, so search filters and ${ToolName.Api} are off. Check Degoog is reachable and, if it asks for one, the API key.`];
 };
 
 export const checkCompatibility = async (

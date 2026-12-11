@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { CacheNamespace, cacheKey } from "../cache/keys.ts";
 import type { MemoryCache } from "../cache/memory.ts";
 import { remember, REMOTE_MISS_TTL_MS, REMOTE_TTL_MS } from "../cache/remember.ts";
@@ -7,50 +8,70 @@ import { DegoogRoute } from "./types.ts";
 
 const LOG_NS = "degoog-api-docs";
 
-export interface ApiSchema {
-  type?: string;
-  description?: string;
-  enum?: readonly unknown[];
-  default?: unknown;
-  format?: string;
-  minimum?: number;
-  maximum?: number;
-  properties?: Readonly<Record<string, ApiSchema>>;
-  required?: readonly string[];
-  items?: ApiSchema;
-}
+const apiSchema = z.object({
+  type: z.string().optional(),
+  description: z.string().optional(),
+  enum: z.array(z.unknown()).optional(),
+  default: z.unknown().optional(),
+  format: z.string().optional(),
+  minimum: z.number().optional(),
+  maximum: z.number().optional(),
+  get properties() {
+    return z.record(z.string(), apiSchema).optional();
+  },
+  required: z.array(z.string()).optional(),
+  get items() {
+    return apiSchema.optional();
+  },
+});
 
-export interface ApiOperation {
-  id: string;
-  method: string;
-  path: string;
-  summary?: string;
-  description?: string;
-  params?: ApiSchema;
-  query?: ApiSchema;
-  body?: ApiSchema;
-  response?: string;
-  destructive?: boolean;
-}
+const apiOperation = z.object({
+  id: z.string(),
+  method: z.string(),
+  path: z.string(),
+  summary: z.string().optional(),
+  description: z.string().optional(),
+  params: apiSchema.optional(),
+  query: apiSchema.optional(),
+  body: apiSchema.optional(),
+  response: z.string().optional(),
+  destructive: z.boolean().optional(),
+});
+
+const catalogueShell = z.object({
+  version: z.string(),
+  operations: z.array(z.unknown()),
+});
+
+export type ApiSchema = z.infer<typeof apiSchema>;
+export type ApiOperation = z.infer<typeof apiOperation>;
 
 export interface ApiCatalogue {
   version: string;
   operations: ApiOperation[];
 }
 
-const isCatalogue = (value: unknown): value is ApiCatalogue =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as ApiCatalogue).version === "string" &&
-  Array.isArray((value as ApiCatalogue).operations);
+const parseCatalogue = (value: unknown): ApiCatalogue | null => {
+  const shell = catalogueShell.safeParse(value);
+  if (!shell.success) return null;
+
+  const operations = shell.data.operations.flatMap((entry) => {
+    const op = apiOperation.safeParse(entry);
+    return op.success ? [op.data] : [];
+  });
+  const dropped = shell.data.operations.length - operations.length;
+  if (dropped) logger.warn(LOG_NS, `skipped ${dropped} malformed operations from /api/docs`);
+
+  return { version: shell.data.version, operations };
+};
 
 const fetchDocs = async (
   client: DegoogClient,
   signal?: AbortSignal,
 ): Promise<ApiCatalogue | null> => {
   try {
-    const docs = await client.json<unknown>({ path: DegoogRoute.Docs, signal });
-    if (isCatalogue(docs)) return docs;
+    const docs = parseCatalogue(await client.json<unknown>({ path: DegoogRoute.Docs, signal }));
+    if (docs) return docs;
     logger.warn(LOG_NS, "Degoog answered /api/docs with something that is not a catalogue");
   } catch (err) {
     logger.warn(LOG_NS, "Degoog API docs unavailable", err);

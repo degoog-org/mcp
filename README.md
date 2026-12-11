@@ -53,9 +53,9 @@ Step by step, including the parts this skips: [docs/GETTING_STARTED.md](docs/GET
 | `health`        | Sidecar health, Degoog reachability, auth status, caps.                                          |
 | `api`           | Call any other read-only operation your Degoog publishes, such as plugin panels and plugin routes. |
 
-Search filters and the `api` operations come from the `/api/docs` route on your Degoog, so they always match the version you run. Nothing about them is hardcoded here.
+Search filters and the `api` operations come from the `/api/docs` route on your Degoog, so they match the version you run from the next session on, once the five minute cache has expired. Nothing about them is hardcoded here.
 
-The oldest Degoog this works with is `minimumDegoogVersion` in `package.json`. The sidecar reads your Degoog's version from `/api/version`, and `health` and `discover` tell the model when it is too old, so it can tell you to update. A Degoog that is too old, or one that refuses the API key, leaves `search` without filters and `api` with nothing to call.
+The oldest Degoog this works with is `minimumDegoogVersion` in `package.json`. The sidecar reads your Degoog's version from `/api/version`, and `health` and `discover` tell the model when it is too old, so it can tell you to update. A Degoog that does not serve `/api/docs`, either because it predates it or refuses the API key, leaves `search` without filters and `api` with nothing to call.
 
 Degoog autocomplete is not exposed as a tool. Agents kept burning calls on suggestions that were never going to be evidence. It is still there internally, for opt-in query expansion in `bundle_search`.
 
