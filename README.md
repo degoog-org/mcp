@@ -51,6 +51,11 @@ Step by step, including the parts this skips: [docs/GETTING_STARTED.md](docs/GET
 | `retry_engine`  | Re-run one engine instead of the whole search.                                                   |
 | `command`       | Run a bang command that is enabled on your Degoog instance. `discover` lists them.                |
 | `health`        | Sidecar health, Degoog reachability, auth status, caps.                                          |
+| `api`           | Call any other read-only operation your Degoog publishes, such as plugin panels and plugin routes. |
+
+Search filters and the `api` operations come from the `/api/docs` route on your Degoog, so they always match the version you run. Nothing about them is hardcoded here.
+
+The oldest Degoog this works with is `minimumDegoogVersion` in `package.json`. The sidecar reads your Degoog's version from `/api/version`, and `health` and `discover` tell the model when it is too old, so it can tell you to update. A Degoog that is too old, or one that refuses the API key, leaves `search` without filters and `api` with nothing to call.
 
 Degoog autocomplete is not exposed as a tool. Agents kept burning calls on suggestions that were never going to be evidence. It is still there internally, for opt-in query expansion in `bundle_search`.
 
@@ -61,7 +66,7 @@ If your model is small, point it at `bundle_search` first.
 | Page | What's in it |
 | --- | --- |
 | [Getting started](docs/GETTING_STARTED.md) | Run it, point it at Degoog, lock it down, connect a client, develop on it. |
-| [Search](docs/SEARCH.md) | `search`, `retry_engine`, `command`, `discover`, search types and aliases. |
+| [Search](docs/SEARCH.md) | `search`, `retry_engine`, `command`, `discover`, `api`, filters, search types and aliases. |
 | [Scrape](docs/SCRAPE.md) | Extraction, images, safety, evidence budgets, visible text modes. |
 | [Bundle search](docs/BUNDLE_SEARCH.md) | Selection, waves, match scores, why small models do better with it. |
 | [Proxies](docs/PROXIES.md) | Transparent HTTP proxies, and delegating the fetch to your own service. |

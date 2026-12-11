@@ -2,7 +2,7 @@ import { pickCandidates, type Candidate } from "../bundle/candidate-picker.ts";
 import { buildPack, type EvidencePack } from "../bundle/evidence-pack.ts";
 import { gatherInDegoogOrder } from "../bundle/gather.ts";
 import { searchCached } from "../degoog/cached.ts";
-import type { DegoogSearchResponse } from "../degoog/types.ts";
+import type { DegoogSearchResponse, SearchFilters } from "../degoog/types.ts";
 import { runPipeline } from "../search/pipeline.ts";
 import type { ShapedResult } from "../search/shape.ts";
 import { scrapeUrls, type ScrapeRow } from "../scrape/pipeline.ts";
@@ -22,7 +22,7 @@ export interface LoopInput {
   model: ResearchModel;
   question: string;
   type?: string;
-  lang?: string;
+  filters?: SearchFilters;
   signal?: AbortSignal;
 }
 
@@ -100,7 +100,7 @@ export const runLoop = async (input: LoopInput): Promise<LoopOutput> => {
       const outcome = await searchCached(
         ctx.client,
         ctx.cache,
-        { query, type: input.type, lang: input.lang },
+        { query, type: input.type, filters: input.filters },
         input.signal,
       );
       responses.push({ query, response: outcome.response });

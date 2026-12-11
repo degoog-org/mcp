@@ -6,22 +6,12 @@ export enum DegoogRoute {
   SuggestOpenSearch = "/api/suggest/opensearch",
   SearchTabs = "/api/search-tabs",
   TabSearch = "/api/tab-search",
-  Engines = "/api/engines",
   Extensions = "/api/extensions",
   Commands = "/api/commands",
   Command = "/api/command",
+  Docs = "/api/docs",
+  Version = "/api/version",
   Health = "/healthz",
-  Ready = "/readyz",
-}
-
-export enum SearchTimeFilter {
-  Any = "any",
-  Hour = "hour",
-  Day = "day",
-  Week = "week",
-  Month = "month",
-  Year = "year",
-  Custom = "custom",
 }
 
 export interface DegoogResult {
@@ -39,6 +29,7 @@ export interface DegoogResult {
 
 export interface DegoogTiming {
   name: string;
+  id?: string;
   time: number;
   resultCount: number;
   status?: string;
@@ -82,16 +73,14 @@ export interface DegoogCommand {
   category?: string;
 }
 
+export type SearchFilters = Record<string, string | number | boolean>;
+
 export interface SearchQueryInput {
   query: string;
   type?: string;
   page?: number;
-  time?: string;
-  lang?: string;
-  dateFrom?: string;
-  dateTo?: string;
   engines?: string[];
-  safeMode?: string;
+  filters?: SearchFilters;
 }
 
 export interface RetryQueryInput extends SearchQueryInput {

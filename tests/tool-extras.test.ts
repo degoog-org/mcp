@@ -5,9 +5,11 @@ import { ToolName } from "../src/tools/context.ts";
 import { runDiscoverTool } from "../src/tools/discover.ts";
 import { runRetryTool } from "../src/tools/retry-engine.ts";
 import { suggestCached } from "../src/degoog/cached.ts";
-import { fakeResult, fakeSearch, makeCtx, serveFake, structured, visibleText } from "./helpers.ts";
+import { fakeDegoogMeta, fakeResult, fakeSearch, makeCtx, serveFake, structured, visibleText } from "./helpers.ts";
 
 const server = serveFake((_request, url) => {
+  const meta = fakeDegoogMeta(url.pathname);
+  if (meta) return meta;
   if (url.pathname === "/api/search-tabs") {
     return Response.json({ tabs: [{ id: "images", label: "Images" }] });
   }

@@ -5,6 +5,8 @@ export enum CacheNamespace {
   Discover = "discover",
   SearchTypes = "search-types",
   ScrapeFailure = "scrape-failure",
+  ApiDocs = "api-docs",
+  DegoogVersion = "degoog-version",
 }
 
 const stable = (value: unknown): string => {

@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("request shaping", () => {
   test("drops undefined and empty query parameters", () => {
-    const params = searchParams({ query: "bun", type: "web", lang: "" });
+    const params = searchParams({ query: "bun", type: "web", filters: { lang: "" } });
     const client = clientFor("http://degoog:4444");
     const url = client.buildUrl(DegoogRoute.Search, params);
 

@@ -1,4 +1,5 @@
 import { createCache } from "../src/cache/memory.ts";
+import type { ApiCatalogue } from "../src/degoog/api-docs.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import type { McpConfig, PartialConfig } from "../src/config/schema.ts";
 import { createClient } from "../src/degoog/client.ts";
@@ -134,3 +135,70 @@ export const structured = (result: {
 export const visibleText = (result: {
   content: Array<{ type: "text"; text: string }>;
 }): string => result.content.map((entry) => entry.text).join("\n");
+
+export const FAKE_DEGOOG_VERSION = "9.9.9";
+
+export const fakeDocs = (): ApiCatalogue => ({
+  version: FAKE_DEGOOG_VERSION,
+  operations: [
+    {
+      id: "get-search",
+      method: "GET",
+      path: "/api/search",
+      response: "json",
+      query: {
+        type: "object",
+        required: ["q"],
+        properties: {
+          q: { type: "string" },
+          type: { type: "string" },
+          page: { type: "integer", minimum: 1 },
+          lang: { type: "string", description: "Language code" },
+          region: { type: "string", description: "Region code" },
+          time: { type: "string", enum: ["any", "day", "week"], description: "Time range" },
+          format: { type: "string", enum: ["json"] },
+        },
+      },
+    },
+    { id: "get-commands", method: "GET", path: "/api/commands", response: "json", summary: "List commands" },
+    { id: "get-engines", method: "GET", path: "/api/engines", response: "json", summary: "List engines" },
+    {
+      id: "plugin-math-get-eval",
+      method: "GET",
+      path: "/api/plugin/math/eval",
+      response: "json",
+      summary: "Evaluate maths",
+      query: { type: "object", required: ["expr"], properties: { expr: { type: "string" } } },
+    },
+    {
+      id: "post-slots",
+      method: "POST",
+      path: "/api/slots",
+      response: "json",
+      summary: "Plugin panels",
+      body: { type: "object", properties: { query: { type: "string" } } },
+    },
+    {
+      id: "get-logos-image-date-id",
+      method: "GET",
+      path: "/api/logos/image/:date/:id",
+      response: "image",
+      params: { type: "object", required: ["date", "id"], properties: { date: { type: "string" }, id: { type: "string" } } },
+    },
+    {
+      id: "get-plugin-files-name",
+      method: "GET",
+      path: "/api/plugin/files/:name",
+      response: "json",
+      summary: "Read a file",
+      params: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+    },
+    { id: "post-plugin-wipe", method: "POST", path: "/api/plugin/wipe", response: "json", destructive: true },
+  ],
+});
+
+export const fakeDegoogMeta = (pathname: string): Response | null => {
+  if (pathname === "/api/docs") return Response.json(fakeDocs());
+  if (pathname === "/api/version") return Response.json({ version: FAKE_DEGOOG_VERSION });
+  return null;
+};
