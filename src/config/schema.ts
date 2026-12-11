@@ -31,9 +31,6 @@ export enum ProviderFallback {
 export interface CorsConfig {
   enabled: boolean;
   allowOrigin: string;
-  allowMethods: string;
-  allowHeaders: string;
-  exposeHeaders: string;
 }
 
 export interface ServerConfig {

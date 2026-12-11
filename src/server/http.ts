@@ -1,10 +1,17 @@
-import type { McpConfig } from "../config/schema.ts";
+import type { McpConfig, ServerConfig } from "../config/schema.ts";
 import type { ToolContext } from "../tools/context.ts";
 import { logger } from "../utils/logger.ts";
 import { createGuard, deniedResponse, type Guard } from "./auth.ts";
 import { createEndpoint, SERVER_NAME, SERVER_VERSION, type McpEndpoint } from "./mcp.ts";
 
 const LOG_NS = "http";
+const ANY_ORIGIN = "*";
+const CORS_HEADERS = {
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID",
+  "Access-Control-Expose-Headers": "Mcp-Session-Id, MCP-Protocol-Version",
+};
 
 export enum HttpPath {
   Mcp = "/mcp",
@@ -27,6 +34,26 @@ const healthBody = (ctx: ToolContext): Record<string, unknown> => ({
   version: SERVER_VERSION,
   uptimeSec: Math.round((Date.now() - ctx.startedAt) / 1000),
 });
+
+const corsOrigin = (server: ServerConfig, guard: Guard): string | null => {
+  const { enabled, allowOrigin } = server.cors;
+  if (!enabled || !allowOrigin) return null;
+  if (allowOrigin === ANY_ORIGIN && !guard.required) {
+    logger.warn(LOG_NS, `cors stays off, allowOrigin "*" needs ${server.authTokenEnv} set`);
+    return null;
+  }
+  return allowOrigin;
+};
+
+const withHeaders = (response: Response, headers: Record<string, string>): Response => {
+  const wrapped = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+  for (const [name, value] of Object.entries(headers)) wrapped.headers.set(name, value);
+  return wrapped;
+};
 
 export const createSidecar = async (ctx: ToolContext): Promise<Sidecar> => {
   const guard = createGuard(ctx.config.server);
@@ -52,8 +79,16 @@ export const createSidecar = async (ctx: ToolContext): Promise<Sidecar> => {
     return endpoint.handle(request);
   };
 
+  const origin = corsOrigin(ctx.config.server, guard);
+  const cors = origin ? { ...CORS_HEADERS, "Access-Control-Allow-Origin": origin } : null;
+  const fetchWithCors = async (request: Request): Promise<Response> => {
+    if (!cors) return fetchRequest(request);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    return withHeaders(await fetchRequest(request), cors);
+  };
+
   return {
-    fetch: fetchRequest,
+    fetch: fetchWithCors,
     guard,
     endpoint,
     close: () => endpoint.close(),
@@ -78,32 +113,7 @@ export const startServer = async (
     port: config.server.port,
     hostname: config.server.host || undefined,
     idleTimeout: idleSeconds(config.server.idleTimeout),
-    async fetch(req) {
-      if (!config.server.cors?.enabled) {
-        return sidecar.fetch(req);
-      }
-
-      if (req.method === "OPTIONS") {
-        const res = new Response(null, { status: 204 });
-        res.headers.set("Access-Control-Allow-Origin", config.server.cors.allowOrigin);
-        res.headers.set("Access-Control-Allow-Methods", config.server.cors.allowMethods);
-        res.headers.set("Access-Control-Allow-Headers", config.server.cors.allowHeaders);
-        res.headers.set("Access-Control-Expose-Headers", config.server.cors.exposeHeaders);
-        return res;
-      }
-
-      const upstream = await sidecar.fetch(req);
-      const res = new Response(upstream.body, {
-        status: upstream.status,
-        statusText: upstream.statusText,
-        headers: upstream.headers,
-      });
-      res.headers.set("Access-Control-Allow-Origin", config.server.cors.allowOrigin);
-      res.headers.set("Access-Control-Allow-Methods", config.server.cors.allowMethods);
-      res.headers.set("Access-Control-Allow-Headers", config.server.cors.allowHeaders);
-      res.headers.set("Access-Control-Expose-Headers", config.server.cors.exposeHeaders);
-      return res;
-    },
+    fetch: sidecar.fetch,
   });
 
   logger.info(

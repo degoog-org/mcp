@@ -9,9 +9,6 @@ server:
   cors:
     enabled: false
     allowOrigin: "*"
-    allowMethods: "GET, POST, PUT, DELETE, OPTIONS"
-    allowHeaders: "Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Authorization"
-    exposeHeaders: "Mcp-Session-Id, MCP-Protocol-Version"
 
 degoog:
   url: "http://degoog:4444"

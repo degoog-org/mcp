@@ -107,10 +107,7 @@ const mergeConfig = (raw: Raw): McpConfig => {
       idleTimeout: positive(server.idleTimeout, d.server.idleTimeout),
       cors: {
         enabled: asBool(cors.enabled, d.server.cors.enabled),
-        allowOrigin: asText(cors.allowOrigin, d.server.cors.allowOrigin),
-        allowMethods: asText(cors.allowMethods, d.server.cors.allowMethods),
-        allowHeaders: asText(cors.allowHeaders, d.server.cors.allowHeaders),
-        exposeHeaders: asText(cors.exposeHeaders, d.server.cors.exposeHeaders),
+        allowOrigin: asText(cors.allowOrigin, d.server.cors.allowOrigin).trim(),
       },
     },
     degoog: {
