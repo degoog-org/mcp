@@ -28,12 +28,17 @@ export enum ProviderFallback {
   Off = "off",
 }
 
+export interface CorsConfig {
+  enabled: boolean;
+  allowOrigin: string;
+}
 
 export interface ServerConfig {
   host: string;
   port: number;
   authTokenEnv: string;
   idleTimeout: number;
+  cors: CorsConfig;
 }
 
 export interface DegoogConfig {

@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { EnvVar } from "../src/config/env.ts";
-import { createSidecar, HttpPath } from "../src/server/http.ts";
+import { createSidecar, HttpPath, type Sidecar } from "../src/server/http.ts";
 import { SERVER_NAME, SERVER_VERSION } from "../src/server/mcp.ts";
 import { ToolName, type ToolContext } from "../src/tools/context.ts";
 import { registerTools } from "../src/tools/register.ts";
@@ -219,5 +219,69 @@ describe("tool registration", () => {
     expect(error.message).toContain("deep_search is enabled but not configured");
 
     await session.close();
+  });
+});
+
+describe("cors", () => {
+  const preflight = (sidecar: Sidecar) =>
+    sidecar.fetch(new Request(`http://mcp${HttpPath.Mcp}`, { method: "OPTIONS" }));
+
+  test("off by default", async () => {
+    const sidecar = await createSidecar(makeCtx(degoog.url));
+
+    const response = await sidecar.fetch(new Request(`http://mcp${HttpPath.Healthz}`));
+
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+
+    await sidecar.close();
+  });
+
+  test("any origin stays off without an auth token", async () => {
+    const sidecar = await createSidecar(
+      makeCtx(degoog.url, { server: { cors: { enabled: true, allowOrigin: "*" } } }),
+    );
+
+    const response = await preflight(sidecar);
+
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
+
+    await sidecar.close();
+  });
+
+  test("any origin works once a token is required, and the token still is", async () => {
+    process.env[EnvVar.AuthToken] = "speak-friend";
+    const sidecar = await createSidecar(
+      makeCtx(degoog.url, { server: { cors: { enabled: true, allowOrigin: "*" } } }),
+    );
+
+    const options = await preflight(sidecar);
+    const denied = await sidecar.fetch(
+      new Request(`http://mcp${HttpPath.Mcp}`, { method: "POST" }),
+    );
+
+    expect(options.status).toBe(204);
+    expect(options.headers.get("access-control-allow-origin")).toBe("*");
+    expect(options.headers.get("access-control-allow-headers")).toContain("Mcp-Session-Id");
+    expect(denied.status).toBe(401);
+    expect(denied.headers.get("access-control-allow-origin")).toBe("*");
+    expect(denied.headers.get("access-control-expose-headers")).toContain("Mcp-Session-Id");
+
+    await sidecar.close();
+  });
+
+  test("a named origin works without a token", async () => {
+    const sidecar = await createSidecar(
+      makeCtx(degoog.url, {
+        server: { cors: { enabled: true, allowOrigin: "http://localhost:8080" } },
+      }),
+    );
+
+    const response = await sidecar.fetch(new Request(`http://mcp${HttpPath.Healthz}`));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:8080");
+    expect(body.ok).toBe(true);
+
+    await sidecar.close();
   });
 });
