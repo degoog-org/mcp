@@ -7,7 +7,7 @@ import { createSidecar, HttpPath } from "../src/server/http.ts";
 import { SERVER_NAME, SERVER_VERSION } from "../src/server/mcp.ts";
 import { ToolName, type ToolContext } from "../src/tools/context.ts";
 import { registerTools } from "../src/tools/register.ts";
-import { fakeSearch, makeCtx, serveFake } from "./helpers.ts";
+import { fakeDocs, fakeSearch, makeCtx, serveFake } from "./helpers.ts";
 
 const degoog = serveFake((_request, url) =>
   url.pathname === "/healthz"
@@ -18,7 +18,7 @@ const degoog = serveFake((_request, url) =>
 const connect = async (ctx: ToolContext) => {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
-  registerTools(server, { ctx, authRequired: false });
+  registerTools(server, { ctx, authRequired: false, docs: fakeDocs() });
   await server.connect(serverSide);
 
   const client = new Client({ name: "test-client", version: "0.0.0" });

@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("request shaping", () => {
   test("drops undefined and empty query parameters", () => {
-    const params = searchParams({ query: "bun", type: "web", lang: "" });
+    const params = searchParams({ query: "bun", type: "web", filters: { lang: "" } });
     const client = clientFor("http://degoog:4444");
     const url = client.buildUrl(DegoogRoute.Search, params);
 
@@ -39,6 +39,26 @@ describe("request shaping", () => {
   test("base url trailing slashes are normalized", () => {
     const client = clientFor("http://degoog:4444//");
     expect(client.buildUrl("/api/search")).toBe("http://degoog:4444/api/search");
+  });
+});
+
+describe("deadlines", () => {
+  test("a body that stalls after the headers still times out", async () => {
+    const server = serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(new TextEncoder().encode('{"version":')),
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    const client = createClient(mergeConfig({ degoog: { url: server.url, timeout: 100 } }).degoog);
+
+    await expect(client.json({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+    await expect(client.text({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+
+    await server.stop();
   });
 });
 

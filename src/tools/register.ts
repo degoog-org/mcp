@@ -1,6 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { loadApiDocs, type ApiCatalogue } from "../degoog/api-docs.ts";
+import { filterShape } from "../degoog/search-filters.ts";
 import type { ToolResult } from "../output/structured.ts";
+import { apiDescription, apiShape, callableOperations, runApiTool, type ApiArgs } from "./api.ts";
 import { runBundleTool, bundleShape, type BundleArgs } from "./bundle-search.ts";
 import { runCommandTool, commandShape, type CommandArgs } from "./command.ts";
 import { ToolName, type ToolContext } from "./context.ts";
@@ -24,6 +27,7 @@ const asCallResult = (result: ToolResult): CallToolResult =>
 export interface RegisterOptions {
   ctx: ToolContext;
   authRequired: boolean;
+  docs: ApiCatalogue | null;
 }
 
 export const registerTools = (
@@ -31,6 +35,8 @@ export const registerTools = (
   options: RegisterOptions,
 ): void => {
   const { ctx } = options;
+  const filters = filterShape(options.docs);
+  const operations = callableOperations(options.docs);
 
   server.registerTool(
     ToolName.Search,
@@ -38,7 +44,7 @@ export const registerTools = (
       title: "Degoog search",
       description:
         "Run a Degoog search and get compact ranked results with stable [S1] source ids and scrape recommendations.",
-      inputSchema: searchShape,
+      inputSchema: searchShape(filters),
       annotations: READ_ONLY,
     },
     async (args, extra) =>
@@ -63,7 +69,7 @@ export const registerTools = (
       title: "Bundle search",
       description:
         "Search, read sources in Degoog order, and return one compact evidence pack. Simplest single call for small models. Does not write the answer.",
-      inputSchema: bundleShape,
+      inputSchema: bundleShape(filters),
       annotations: READ_ONLY,
     },
     async (args, extra) =>
@@ -76,7 +82,7 @@ export const registerTools = (
       {
         title: "Deep search",
         description: DEEP_SEARCH_DESCRIPTION,
-        inputSchema: deepShape,
+        inputSchema: deepShape(filters),
         annotations: READ_ONLY,
       },
       async (args, extra) =>
@@ -101,7 +107,7 @@ export const registerTools = (
       title: "Retry one engine",
       description:
         "Re-run a single Degoog engine for a query instead of repeating the whole search.",
-      inputSchema: retryShape,
+      inputSchema: retryShape(filters),
       annotations: READ_ONLY,
     },
     async (args, extra) =>
@@ -130,5 +136,19 @@ export const registerTools = (
       annotations: READ_ONLY,
     },
     async () => asCallResult(await runHealthTool(ctx, options.authRequired)),
+  );
+
+  server.registerTool(
+    ToolName.Api,
+    {
+      title: "Degoog API",
+      description: apiDescription(operations),
+      inputSchema: apiShape,
+      annotations: READ_ONLY,
+    },
+    async (args, extra) => {
+      const current = callableOperations(await loadApiDocs(ctx.client, ctx.cache, extra.signal));
+      return asCallResult(await runApiTool(ctx, current, args as ApiArgs, extra.signal));
+    },
   );
 };

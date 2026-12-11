@@ -6,6 +6,8 @@ import { gatherInDegoogOrder, type GatherOutcome } from "../bundle/gather.ts";
 import { expandQueries } from "../bundle/query-expansion.ts";
 import { QueryExpansion, TextMode } from "../config/schema.ts";
 import { searchCached } from "../degoog/cached.ts";
+import { filtersFrom } from "../degoog/search-filters.ts";
+import type { ZodShape } from "../degoog/schema-zod.ts";
 import type { DegoogSearchResponse } from "../degoog/types.ts";
 import { wantsDetail } from "../output/compact.ts";
 import {
@@ -34,15 +36,13 @@ const LOG_NS = "tool-bundle";
 const TIMEOUT_FIX =
   "Raise bundleSearch.timeout in mcp.yml, or lower maxScrapeUrls, maxQueries and scrape.timeout. All of them are milliseconds.";
 
-export const bundleShape = {
+export const bundleOwnShape = {
   query: z.string().optional().describe("Single research query."),
   queries: z
     .array(z.string())
     .optional()
     .describe("Explicit query list, used instead of query."),
   type: z.string().optional().describe("Search tab/type, defaults to web."),
-  lang: z.string().optional().describe("Language code, e.g. en."),
-  time: z.string().optional().describe("Time filter, e.g. week."),
   expandQueries: z
     .boolean()
     .optional()
@@ -63,7 +63,9 @@ export const bundleShape = {
     .describe("Total evidence character budget."),
 };
 
-export type BundleArgs = z.infer<z.ZodObject<typeof bundleShape>>;
+export const bundleShape = (filters: ZodShape): ZodShape => ({ ...filters, ...bundleOwnShape });
+
+export type BundleArgs = z.infer<z.ZodObject<typeof bundleOwnShape>> & Record<string, unknown>;
 
 export interface BundleOutcome {
   pack: EvidencePack;
@@ -115,8 +117,7 @@ const gatherBundle = async (
       {
         query,
         type: args.type,
-        lang: args.lang,
-        time: args.time,
+        filters: filtersFrom(args, bundleOwnShape),
       },
       signal,
     );

@@ -19,4 +19,5 @@ export enum ToolName {
   RetryEngine = "retry_engine",
   Command = "command",
   Health = "health",
+  Api = "api",
 }

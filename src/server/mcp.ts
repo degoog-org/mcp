@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { loadApiDocs, type ApiCatalogue } from "../degoog/api-docs.ts";
 import { registerTools } from "../tools/register.ts";
 import type { ToolContext } from "../tools/context.ts";
 import { logger } from "../utils/logger.ts";
@@ -18,6 +19,7 @@ export const SERVER_INSTRUCTIONS = [
   "Degoog search tools. Start with bundle_search when you need an answer backed by page content,",
   "or search then scrape when you want control. Cite the [S1] style ids returned in structured content.",
   "Use discover to learn valid search types, engine ids, and caps before guessing.",
+  "If discover or health says the Degoog version is too old, tell the user to update Degoog.",
 ].join(" ");
 
 enum HttpMethod {
@@ -70,13 +72,13 @@ export const createEndpoint = async (
 ): Promise<McpEndpoint> => {
   const sessions = new Map<string, Session>();
 
-  const forgeSession = (): Session => {
+  const forgeSession = (docs: ApiCatalogue | null): Session => {
     const server = new McpServer(
       { name: SERVER_NAME, version: SERVER_VERSION },
       { capabilities: { tools: {}, logging: {} }, instructions: SERVER_INSTRUCTIONS },
     );
 
-    registerTools(server, { ctx, authRequired });
+    registerTools(server, { ctx, authRequired, docs });
 
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
@@ -110,7 +112,7 @@ export const createEndpoint = async (
   const openSession = async (request: Request, body: unknown): Promise<Response> => {
     await dropStale();
 
-    const session = forgeSession();
+    const session = forgeSession(await loadApiDocs(ctx.client, ctx.cache));
     await session.server.connect(session.transport);
 
     const response = await session.transport.handleRequest(request, { parsedBody: body });
