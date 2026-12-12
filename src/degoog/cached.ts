@@ -1,7 +1,8 @@
 import type { MemoryCache } from "../cache/memory.ts";
 import { CacheNamespace, cacheKey } from "../cache/keys.ts";
 import type { DegoogClient } from "./client.ts";
-import { runSearch, tabSearch } from "./search.ts";
+import { tabSearch } from "./search.ts";
+import { streamSearch } from "./stream.ts";
 import { resolveType, SearchTypeKind, type ResolvedType } from "./search-types.ts";
 import { getSuggests } from "./suggest.ts";
 import type { DegoogSearchResponse, DegoogSuggestion, SearchQueryInput } from "./types.ts";
@@ -36,9 +37,9 @@ export const searchCached = async (
   const response =
     searchType.info?.kind === SearchTypeKind.Tab && tabId
       ? await tabSearch(client, tabId, input, signal)
-      : await runSearch(client, { ...input, type: searchType.value }, signal);
+      : await streamSearch(client, { ...input, type: searchType.value }, signal);
 
-  cache.set(key, response);
+  if (!response.partial) cache.set(key, response);
   return { response, searchType };
 };
 

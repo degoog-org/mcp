@@ -13,6 +13,33 @@ import { fakeResult, fakeSearch } from "./helpers.ts";
 const shapeOf = (results: Parameters<typeof normalize>[0], query: string) =>
   shapeResults(normalize(results, query));
 
+describe("image results", () => {
+  test("keep the original image behind Degoog's proxy link", () => {
+    const [shaped] = shapeOf(
+      [
+        {
+          ...fakeResult({ url: "https://facts.example/red-panda" }),
+          imageUrl: "/api/proxy/image?url=https%3A%2F%2Fcdn.example%2Fpanda.jpg&sig=abc",
+          thumbnail: "https://thumbs.example/panda.jpg",
+        },
+      ],
+      "red panda",
+    );
+
+    expect(shaped?.image).toBe("https://cdn.example/panda.jpg");
+    expect(shaped?.thumbnail).toBe("https://thumbs.example/panda.jpg");
+  });
+
+  test("drop links that are not http", () => {
+    const [shaped] = shapeOf(
+      [{ ...fakeResult({ url: "https://facts.example/x" }), imageUrl: "/api/proxy/image?url=javascript%3Aalert(1)" }],
+      "x",
+    );
+
+    expect(shaped?.image).toBeUndefined();
+  });
+});
+
 describe("url canonicalization", () => {
   test("strips tracking, fragments, www, default ports and trailing slash", () => {
     expect(

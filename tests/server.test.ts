@@ -163,6 +163,20 @@ describe("tool registration", () => {
     await session.close();
   });
 
+  test("the api tool refreshes its description when Degoog's catalogue changed", async () => {
+    const session = await connect(makeCtx(degoog.url));
+    const describedApi = async () =>
+      (await session.client.listTools()).tools.find((tool) => tool.name === ToolName.Api)?.description;
+
+    expect(await describedApi()).toContain("plugin-math-get-eval");
+
+    await session.client.callTool({ name: ToolName.Api, arguments: { operation: "plugin-math-get-eval" } });
+
+    expect(await describedApi()).toContain("Degoog published no extra operations");
+
+    await session.close();
+  });
+
   test("search advertises its query input", async () => {
     const session = await connect(makeCtx(degoog.url));
 

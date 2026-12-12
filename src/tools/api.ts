@@ -26,11 +26,23 @@ export const callableOperations = (docs: ApiCatalogue | null): ApiOperation[] =>
       !COVERED_PATHS.has(op.path),
   );
 
+const INPUT_PARTS = ["params", "query", "body"] as const;
+
+const fieldsOf = (op: ApiOperation): string => {
+  const parts = INPUT_PARTS.flatMap((part) => {
+    const names = Object.keys(op[part]?.properties ?? {});
+    if (!names.length) return [];
+    const required = new Set(op[part]?.required ?? []);
+    return [`${part}: ${names.map((name) => (required.has(name) ? `${name}*` : name)).join(", ")}`];
+  });
+  return parts.length ? ` (${parts.join("; ")})` : "";
+};
+
 export const apiDescription = (operations: ApiOperation[]): string =>
   [
     "Call a Degoog API operation that the other tools do not cover, such as plugin panels, engine lists or plugin routes. Only operations Degoog publishes for this API key are accepted.",
     operations.length
-      ? `Operations:\n${operations.map((op) => `- ${op.id}: ${op.summary ?? `${op.method} ${op.path}`}`).join("\n")}`
+      ? `Operations, with their fields, * marks required:\n${operations.map((op) => `- ${op.id}: ${op.summary ?? `${op.method} ${op.path}`}${fieldsOf(op)}`).join("\n")}`
       : "Degoog published no extra operations, so there is nothing to call.",
   ].join("\n");
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { loadApiDocs } from "../src/degoog/api-docs.ts";
 import { toZod } from "../src/degoog/schema-zod.ts";
 import { filterShape, filtersFrom } from "../src/degoog/search-filters.ts";
-import { callableOperations, runApiTool } from "../src/tools/api.ts";
+import { apiDescription, callableOperations, runApiTool } from "../src/tools/api.ts";
 import { runSearchTool, searchOwnShape } from "../src/tools/search.ts";
 import { fakeDocs, fakeResult, fakeSearch, makeCtx, serveFake, structured, visibleText } from "./helpers.ts";
 
@@ -143,15 +143,23 @@ describe("api tool", () => {
     expect(ids).toContain("get-engines");
     expect(ids).toContain("plugin-math-get-eval");
     expect(ids).toContain("post-slots");
-    expect(ids).not.toContain("get-search");
+    expect(ids).not.toContain("get-search-stream");
     expect(ids).not.toContain("get-commands");
     expect(ids).not.toContain("get-logos-image-date-id");
     expect(ids).not.toContain("post-plugin-wipe");
   });
 
+  test("describes each operation's fields, marking the required ones", () => {
+    const description = apiDescription(operations);
+
+    expect(description).toContain("- plugin-math-get-eval: Evaluate maths (query: expr*)");
+    expect(description).toContain("- post-slots: Plugin panels (body: query)");
+    expect(description).toContain("- get-engines: List engines\n");
+  });
+
   test("an unknown or filtered out operation is an input error", async () => {
     const ctx = makeCtx(degoog.url);
-    for (const operation of ["nope", "post-plugin-wipe", "get-search"]) {
+    for (const operation of ["nope", "post-plugin-wipe", "get-search-stream"]) {
       const result = await runApiTool(ctx, operations, { operation });
       expect(result.isError).toBe(true);
       expect(structured(result).error).toMatchObject({ kind: "input" });

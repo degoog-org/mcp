@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { OutputMode, TextMode } from "../src/config/schema.ts";
 import { runSearchTool } from "../src/tools/search.ts";
-import { fakeResult, fakeSearch, makeCtx, serveFake, structured, visibleText } from "./helpers.ts";
+import {
+  fakeResult,
+  fakeSearch,
+  makeCtx,
+  serveFake,
+  sseEvent,
+  sseResponse,
+  structured,
+  visibleText,
+} from "./helpers.ts";
 
 const results = [
   fakeResult({
@@ -149,13 +158,35 @@ describe("search tool", () => {
       engines: ["brave-engine"],
     });
 
-    expect(server.hits).toContain("POST /api/search");
+    expect(server.hits).toContain("POST /api/search/stream");
     expect(server.bodies[0]).toMatchObject({
       query: "bun http server",
       type: "news",
       page: 2,
       engines: ["brave-engine"],
     });
+
+    await server.stop();
+  });
+
+  test("a search cut short says so and is not cached", async () => {
+    const server = serveFake((_request, url) =>
+      url.pathname === "/api/search"
+        ? sseResponse([
+            sseEvent("engine-partial", { engine: "Google", results: results.slice(0, 1) }),
+            sseEvent("engine-result", { engine: "Brave", results }),
+            sseEvent("results-settled", {}),
+          ])
+        : Response.json({ tabs: [] }),
+    );
+    const ctx = makeCtx(server.url);
+
+    const first = await runSearchTool(ctx, { query: "bun http server" });
+    await runSearchTool(ctx, { query: "bun http server" });
+
+    expect(visibleText(first)).toContain("Google still sending results");
+    expect(structured(first).partial).toEqual({ reason: "settled", stillRunning: ["Google"] });
+    expect(server.hits.filter((hit) => hit.startsWith("GET /api/search/stream"))).toHaveLength(2);
 
     await server.stop();
   });

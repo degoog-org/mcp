@@ -12,6 +12,7 @@ export enum DegoogRoute {
   Docs = "/api/docs",
   Version = "/api/version",
   Health = "/healthz",
+  ProxyImage = "/api/proxy/image",
 }
 
 export interface DegoogResult {
@@ -46,6 +47,18 @@ export interface DegoogSearchResponse {
   relatedSearches: string[];
   totalPages?: number;
   timing?: DegoogTiming;
+  partial?: SearchCutShort;
+}
+
+export enum SearchCut {
+  Settled = "settled",
+  Deadline = "deadline",
+  Interrupted = "interrupted",
+}
+
+export interface SearchCutShort {
+  reason: SearchCut;
+  stillRunning: string[];
 }
 
 export interface DegoogSuggestion {
