@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { retryEngine } from "../degoog/retry.ts";
+import { filtersFrom } from "../degoog/search-filters.ts";
+import type { ZodShape } from "../degoog/schema-zod.ts";
 import { plainType } from "../degoog/search-types.ts";
 import type { DegoogSearchResponse, DegoogTiming } from "../degoog/types.ts";
 import { fromError } from "../output/errors.ts";
@@ -13,7 +15,7 @@ import type { ToolContext } from "./context.ts";
 
 const LOG_NS = "tool-retry";
 
-export const retryShape = {
+export const retryOwnShape = {
   query: z.string().min(1).describe("Query to re-run."),
   engine: z
     .string()
@@ -21,10 +23,11 @@ export const retryShape = {
     .describe("Engine id or name to retry. Use discover for valid ids."),
   type: z.string().optional().describe("Search tab/type, defaults to web."),
   page: z.number().int().min(1).max(10).optional().describe("Result page."),
-  lang: z.string().optional().describe("Language code."),
 };
 
-export type RetryArgs = z.infer<z.ZodObject<typeof retryShape>>;
+export const retryShape = (filters: ZodShape): ZodShape => ({ ...filters, ...retryOwnShape });
+
+export type RetryArgs = z.infer<z.ZodObject<typeof retryOwnShape>> & Record<string, unknown>;
 
 const sameName = (left: string, right: string): boolean =>
   left.trim().toLowerCase() === right.trim().toLowerCase();
@@ -34,7 +37,9 @@ export const retryTiming = (
   engine: string,
 ): DegoogTiming | undefined =>
   response.timing ??
-  response.engineTimings?.find((entry) => sameName(entry.name, engine));
+  response.engineTimings?.find(
+    (entry) => sameName(entry.id ?? "", engine) || sameName(entry.name, engine),
+  );
 
 export const countFromEngine = (
   results: ShapedResult[],
@@ -57,7 +62,7 @@ export const runRetryTool = async (
         engine: args.engine,
         type: args.type ? plainType(args.type) : undefined,
         page: args.page,
-        lang: args.lang,
+        filters: filtersFrom(args, retryOwnShape),
       },
       signal,
     );

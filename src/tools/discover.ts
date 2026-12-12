@@ -10,6 +10,7 @@ import { rendererOf } from "../scrape/fetcher.ts";
 import { toolResult, type ToolResult } from "../output/structured.ts";
 import { capList } from "../search/caps.ts";
 import { logger } from "../utils/logger.ts";
+import { checkCompatibility, compatibilityData } from "./compatibility.ts";
 import { ToolName, type ToolContext } from "./context.ts";
 
 const LOG_NS = "tool-discover";
@@ -77,6 +78,7 @@ export const runDiscoverTool = async (
     const capabilities =
       cached ?? (await getCapability(ctx.client, ctx.cache, signal));
     if (!cached) ctx.cache.set(key, capabilities, DISCOVER_TTL_MS);
+    const compat = await checkCompatibility(ctx, signal);
 
     const types = capList(capabilities.searchTypes, MAX_LISTED);
     const engines = capList(capabilities.engines, MAX_LISTED);
@@ -95,6 +97,7 @@ export const runDiscoverTool = async (
       off.length
         ? `Unavailable tools: ${off.map((entry) => `${entry.name} (${entry.useInstead ? `use ${entry.useInstead}` : "no substitute"})`).join(", ")}.`
         : "All tools are enabled.",
+      ...compat.lines,
       "Use bundle_search when you want search plus evidence in one call.",
     ].join("\n");
 
@@ -126,7 +129,14 @@ export const runDiscoverTool = async (
         engines: engines.omitted,
         commands: commands.omitted,
       },
-      problems: capabilities.problems,
+      ...compatibilityData(compat),
+      apiOperations: compat.operations.map((op) => ({
+        id: op.id,
+        method: op.method,
+        path: op.path,
+        summary: op.summary,
+      })),
+      problems: [...capabilities.problems, ...compat.problems],
     });
   } catch (err) {
     logger.warn(LOG_NS, "discover failed", err);

@@ -16,6 +16,12 @@ export class DegoogError extends Error {
   }
 }
 
+export const httpError = (path: string, status: number): DegoogError =>
+  new DegoogError(
+    `Degoog ${path} ${status === 401 ? "authentication rejected" : "request failed"} (HTTP ${status})`,
+    status,
+  );
+
 export interface RequestOptions {
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
@@ -26,13 +32,21 @@ export interface RequestOptions {
   timeoutMs?: number;
 }
 
+export interface TextResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
 export interface DegoogClient {
   baseUrl: string;
+  timeout: number;
   hasApiKey: boolean;
   buildUrl: (path: string, query?: RequestOptions["query"]) => string;
   headers: (accept?: string) => Record<string, string>;
   json: <T>(options: RequestOptions) => Promise<T>;
   raw: (options: RequestOptions) => Promise<Response>;
+  text: (options: RequestOptions) => Promise<TextResponse>;
 }
 
 const cleanQuery = (
@@ -65,7 +79,10 @@ export const createClient = (config: DegoogConfig): DegoogClient => {
     return out;
   };
 
-  const raw = async (options: RequestOptions): Promise<Response> => {
+  const send = async <R>(
+    options: RequestOptions,
+    read: (response: Response, signal: AbortSignal) => Promise<R>,
+  ): Promise<R> => {
     const method = options.method ?? "GET";
     const url = buildUrl(options.path, options.query);
     const requestHeaders = headers(options.accept);
@@ -74,41 +91,55 @@ export const createClient = (config: DegoogConfig): DegoogClient => {
     }
 
     const started = performance.now();
-    const response = await withDeadline(
+    return withDeadline(
       options.timeoutMs ?? config.timeout,
-      (signal) =>
-        fetch(url, {
+      async (signal) => {
+        const response = await fetch(url, {
           method,
           headers: requestHeaders,
           body: options.body === undefined ? undefined : JSON.stringify(options.body),
           signal,
-        }),
+        });
+        logger.debug(
+          LOG_NS,
+          `${method} ${redactUrl(url)} status=${response.status} ms=${Math.round(performance.now() - started)}`,
+        );
+        return read(response, signal);
+      },
       options.signal,
     );
-
-    logger.debug(
-      LOG_NS,
-      `${method} ${redactUrl(url)} status=${response.status} ms=${Math.round(performance.now() - started)}`,
-    );
-    return response;
   };
 
-  const json = async <T>(options: RequestOptions): Promise<T> => {
-    const response = await raw(options);
-    if (!response.ok) {
-      const detail = response.status === 401 ? "authentication rejected" : "request failed";
-      throw new DegoogError(
-        `Degoog ${options.path} ${detail} (HTTP ${response.status})`,
-        response.status,
-      );
-    }
-    try {
-      return (await response.json()) as T;
-    } catch (err) {
-      logger.warn(LOG_NS, `invalid JSON from ${options.path}`, err);
-      throw new DegoogError(`Degoog ${options.path} returned invalid JSON`, 502);
-    }
-  };
+  const raw = (options: RequestOptions): Promise<Response> =>
+    send(options, async (response) => response);
 
-  return { baseUrl, hasApiKey: Boolean(apiKey), buildUrl, headers, json, raw };
+  const text = (options: RequestOptions): Promise<TextResponse> =>
+    send(options, async (response) => ({
+      ok: response.ok,
+      status: response.status,
+      text: await response.text(),
+    }));
+
+  const json = <T>(options: RequestOptions): Promise<T> =>
+    send(options, async (response, signal) => {
+      if (!response.ok) throw httpError(options.path, response.status);
+      try {
+        return (await response.json()) as T;
+      } catch (err) {
+        if (signal.aborted) throw signal.reason;
+        logger.warn(LOG_NS, `invalid JSON from ${options.path}`, err);
+        throw new DegoogError(`Degoog ${options.path} returned invalid JSON`, 502);
+      }
+    });
+
+  return {
+    baseUrl,
+    timeout: config.timeout,
+    hasApiKey: Boolean(apiKey),
+    buildUrl,
+    headers,
+    json,
+    raw,
+    text,
+  };
 };

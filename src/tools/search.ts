@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { OutputMode, TextMode } from "../config/schema.ts";
 import { searchCached } from "../degoog/cached.ts";
+import type { DegoogSearchResponse } from "../degoog/types.ts";
 import { SearchTypeKind, type ResolvedType } from "../degoog/search-types.ts";
-import { SearchTimeFilter } from "../degoog/types.ts";
+import { filtersFrom } from "../degoog/search-filters.ts";
+import type { ZodShape } from "../degoog/schema-zod.ts";
 import { citeId } from "../output/citations.ts";
 import { wantsDetail } from "../output/compact.ts";
 import { fromError, ToolErrorKind, errorResult } from "../output/errors.ts";
@@ -22,25 +24,17 @@ import type { ToolContext } from "./context.ts";
 
 const LOG_NS = "tool-search";
 
-export const searchShape = {
+export const searchOwnShape = {
   query: z.string().min(1).describe("Search query to send to Degoog."),
   type: z
     .string()
     .optional()
     .describe("Search tab/type, defaults to web. Use discover for valid values."),
   page: z.number().int().min(1).max(10).optional().describe("Result page, 1-10."),
-  time: z
-    .enum(Object.values(SearchTimeFilter) as [string, ...string[]])
-    .optional()
-    .describe("Time filter. Use custom with dateFrom/dateTo."),
-  lang: z.string().optional().describe("Language code, e.g. en."),
-  dateFrom: z.string().optional().describe("YYYY-MM-DD, only with time=custom."),
-  dateTo: z.string().optional().describe("YYYY-MM-DD, only with time=custom."),
   engines: z
     .array(z.string())
     .optional()
     .describe("Engine ids to use. Omit for instance defaults."),
-  safeMode: z.string().optional().describe("Safe search level."),
   maxResults: z
     .number()
     .int()
@@ -50,7 +44,9 @@ export const searchShape = {
     .describe("Cap on returned results."),
 };
 
-export type SearchArgs = z.infer<z.ZodObject<typeof searchShape>>;
+export const searchShape = (filters: ZodShape): ZodShape => ({ ...filters, ...searchOwnShape });
+
+export type SearchArgs = z.infer<z.ZodObject<typeof searchOwnShape>> & Record<string, unknown>;
 
 export interface SourceRow {
   id: string;
@@ -61,6 +57,8 @@ export interface SourceRow {
   engines: string[];
   degoogScore: number;
   reasons: string[];
+  image?: string;
+  thumbnail?: string;
 }
 
 export const unknownTypeNote = (searchType: ResolvedType): string | undefined =>
@@ -77,7 +75,17 @@ export const toSourceRow = (result: ShapedResult, index: number): SourceRow => (
   engines: result.engines,
   degoogScore: result.degoogScore,
   reasons: result.reasons,
+  ...(result.image ? { image: result.image } : {}),
+  ...(result.thumbnail ? { thumbnail: result.thumbnail } : {}),
 });
+
+export const cutShortNote = (response: DegoogSearchResponse): string | undefined => {
+  const cut = response.partial;
+  if (!cut) return undefined;
+  return cut.stillRunning.length
+    ? `${cut.stillRunning.join(", ")} still sending results, this list may be incomplete.`
+    : "Degoog did not finish every engine, this list may be incomplete.";
+};
 
 export const searchVisible = (opts: VisibleOpts, pack: SearchPack): string =>
   opts.mode === TextMode.Full
@@ -105,12 +113,8 @@ export const runSearchTool = async (
         query,
         type: args.type,
         page: args.page,
-        time: args.time,
-        lang: args.lang,
-        dateFrom: args.dateFrom,
-        dateTo: args.dateTo,
         engines: args.engines,
-        safeMode: args.safeMode,
+        filters: filtersFrom(args, searchOwnShape),
       },
       signal,
     );
@@ -164,6 +168,8 @@ export const runSearchTool = async (
 
     const typeWarning = unknownTypeNote(searchType);
     if (typeWarning) structured.typeWarning = typeWarning;
+    const cutShort = cutShortNote(response);
+    if (response.partial) structured.partial = response.partial;
 
     if (wantsDetail(config.output.mode)) {
       structured.sourceOverlap = pipeline.overlap;
@@ -185,7 +191,7 @@ export const runSearchTool = async (
             domains: pipeline.domains,
             engines: pipeline.engines,
             recommended: recommended.length,
-            note: typeWarning,
+            note: [typeWarning, cutShort].filter(Boolean).join(" ") || undefined,
           },
           results: sources,
         },

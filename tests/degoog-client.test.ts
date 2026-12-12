@@ -3,14 +3,14 @@ import { createCache } from "../src/cache/memory.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import { EnvVar } from "../src/config/env.ts";
 import { createClient, DegoogError } from "../src/degoog/client.ts";
-import { runSearch, searchBody, searchParams } from "../src/degoog/search.ts";
+import { searchBody, searchParams } from "../src/degoog/search.ts";
 import { retryEngine } from "../src/degoog/retry.ts";
 import { getSuggests } from "../src/degoog/suggest.ts";
 import { listCommands } from "../src/degoog/command.ts";
 import { getCapability } from "../src/degoog/discover.ts";
 import { parseSse, readEvents, streamSearch } from "../src/degoog/stream.ts";
-import { DegoogRoute } from "../src/degoog/types.ts";
-import { fakeSearch, fakeResult, mergeConfig, serveFake } from "./helpers.ts";
+import { DegoogRoute, SearchCut } from "../src/degoog/types.ts";
+import { fakeSearch, fakeResult, mergeConfig, serveFake, sseEvent } from "./helpers.ts";
 
 const clientFor = (url: string) =>
   createClient(mergeConfig({ degoog: { url } }).degoog);
@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("request shaping", () => {
   test("drops undefined and empty query parameters", () => {
-    const params = searchParams({ query: "bun", type: "web", lang: "" });
+    const params = searchParams({ query: "bun", type: "web", filters: { lang: "" } });
     const client = clientFor("http://degoog:4444");
     const url = client.buildUrl(DegoogRoute.Search, params);
 
@@ -42,16 +42,36 @@ describe("request shaping", () => {
   });
 });
 
+describe("deadlines", () => {
+  test("a body that stalls after the headers still times out", async () => {
+    const server = serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(new TextEncoder().encode('{"version":')),
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    const client = createClient(mergeConfig({ degoog: { url: server.url, timeout: 100 } }).degoog);
+
+    await expect(client.json({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+    await expect(client.text({ path: DegoogRoute.Docs })).rejects.toThrow("timed out");
+
+    await server.stop();
+  });
+});
+
 describe("search calls", () => {
   test("uses GET without engines and POST with engines", async () => {
     const server = serveFake(() => Response.json(fakeSearch([])));
     const client = clientFor(server.url);
 
-    await runSearch(client, { query: "bun test", type: "web", page: 2 });
-    await runSearch(client, { query: "bun test", engines: ["brave-engine"] });
+    await streamSearch(client, { query: "bun test", type: "web", page: 2 });
+    await streamSearch(client, { query: "bun test", engines: ["brave-engine"] });
 
-    expect(server.hits[0]).toBe("GET /api/search?q=bun+test&type=web&page=2");
-    expect(server.hits[1]).toBe("POST /api/search");
+    expect(server.hits[0]).toBe("GET /api/search/stream?q=bun+test&type=web&page=2");
+    expect(server.hits[1]).toBe("POST /api/search/stream");
     expect(server.bodies[0]).toEqual({
       query: "bun test",
       engines: ["brave-engine"],
@@ -86,14 +106,14 @@ describe("authentication", () => {
   test("sends a bearer token only when the env secret is set", async () => {
     const server = serveFake(() => Response.json(fakeSearch([])));
 
-    await runSearch(clientFor(server.url), { query: "no key" });
+    await streamSearch(clientFor(server.url), { query: "no key" });
     expect(server.authHeaders[0]).toBeNull();
 
     process.env[EnvVar.DegoogApiKey] = "s3cr3t-key";
     const authed = clientFor(server.url);
     expect(authed.hasApiKey).toBe(true);
 
-    await runSearch(authed, { query: "with key" });
+    await streamSearch(authed, { query: "with key" });
     expect(server.authHeaders[1]).toBe("Bearer s3cr3t-key");
 
     await server.stop();
@@ -104,7 +124,7 @@ describe("authentication", () => {
       Response.json({ error: "You shall not pass!" }, { status: 401 }),
     );
 
-    const promise = runSearch(clientFor(server.url), { query: "denied" });
+    const promise = streamSearch(clientFor(server.url), { query: "denied" });
     await expect(promise).rejects.toBeInstanceOf(DegoogError);
     await expect(promise).rejects.toThrow("authentication rejected");
 
@@ -116,9 +136,9 @@ describe("authentication", () => {
       () => new Response("not json", { headers: { "content-type": "application/json" } }),
     );
 
-    await expect(
-      runSearch(clientFor(server.url), { query: "broken" }),
-    ).rejects.toThrow("invalid JSON");
+    await expect(clientFor(server.url).json({ path: DegoogRoute.Docs })).rejects.toThrow(
+      "invalid JSON",
+    );
 
     await server.stop();
   });
@@ -178,6 +198,118 @@ describe("suggest, commands and discovery", () => {
     expect(capabilities.autocomplete).toEqual([]);
     expect(capabilities.problems).toContain("commands unavailable");
     expect(capabilities.reachable).toBe(true);
+
+    await server.stop();
+  });
+});
+
+describe("search stream cut-off", () => {
+  const brave = fakeResult({ url: "https://one.example/a", source: "Brave" });
+  const google = fakeResult({ url: "https://two.example/b", source: "Google" });
+
+  const slowGoogle = (closeAfterSettle: boolean) =>
+    serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              const send = (event: string, data: unknown) =>
+                controller.enqueue(new TextEncoder().encode(sseEvent(event, data)));
+              send("engine-partial", { engine: "Google", id: "google", emitted: 1, results: [google] });
+              send("engine-result", {
+                engine: "Brave",
+                timing: { name: "Brave", time: 5, resultCount: 1 },
+                results: [google, brave],
+              });
+              if (closeAfterSettle) send("results-settled", {});
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+    );
+
+  test("stops once Degoog says the results settled, naming what still runs", async () => {
+    const server = slowGoogle(true);
+    const started = performance.now();
+
+    const response = await streamSearch(clientFor(server.url), { query: "bun" });
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(response.results).toHaveLength(2);
+    expect(response.partial).toEqual({ reason: SearchCut.Settled, stillRunning: ["Google"] });
+
+    await server.stop();
+  });
+
+  test("returns what arrived when the deadline hits", async () => {
+    const server = slowGoogle(false);
+    const client = createClient(mergeConfig({ degoog: { url: server.url, timeout: 150 } }).degoog);
+
+    const response = await streamSearch(client, { query: "bun" });
+
+    expect(response.results).toHaveLength(2);
+    expect(response.partial).toEqual({ reason: SearchCut.Deadline, stillRunning: ["Google"] });
+
+    await server.stop();
+  });
+
+  test("a stream that breaks off keeps what arrived", async () => {
+    const server = serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(sseEvent("engine-result", { engine: "Brave", results: [brave] })),
+              );
+              setTimeout(() => controller.error(new Error("connection reset")), 20);
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+    );
+
+    const response = await streamSearch(clientFor(server.url), { query: "bun" });
+
+    expect(response.results).toHaveLength(1);
+    expect(response.partial).toEqual({ reason: SearchCut.Interrupted, stillRunning: [] });
+
+    await server.stop();
+  });
+
+  test("still times out when nothing arrived", async () => {
+    const server = serveFake(
+      () =>
+        new Response(new ReadableStream({ start: () => undefined }), {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+    );
+    const client = createClient(mergeConfig({ degoog: { url: server.url, timeout: 100 } }).degoog);
+
+    await expect(streamSearch(client, { query: "bun" })).rejects.toThrow("timed out");
+
+    await server.stop();
+  });
+
+  test("a caller cancelling is not dressed up as partial results", async () => {
+    const server = slowGoogle(false);
+    const cancel = new AbortController();
+    setTimeout(() => cancel.abort(new Error("caller gave up")), 50);
+
+    await expect(streamSearch(clientFor(server.url), { query: "bun" }, cancel.signal)).rejects.toThrow(
+      "caller gave up",
+    );
+
+    await server.stop();
+  });
+
+  test("a finished stream is not partial", async () => {
+    const server = serveFake(() => Response.json(fakeSearch([brave])));
+
+    const response = await streamSearch(clientFor(server.url), { query: "bun" });
+
+    expect(response.partial).toBeUndefined();
+    expect(response.results).toHaveLength(1);
 
     await server.stop();
   });

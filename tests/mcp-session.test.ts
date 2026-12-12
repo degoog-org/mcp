@@ -5,7 +5,7 @@ import { EnvVar } from "../src/config/env.ts";
 import { createSidecar, HttpPath, startServer, type Sidecar } from "../src/server/http.ts";
 import { SESSION_HEADER } from "../src/server/mcp.ts";
 import { ToolName } from "../src/tools/context.ts";
-import { fakeResult, fakeSearch, makeCtx, serveFake } from "./helpers.ts";
+import { fakeDegoogMeta, fakeResult, fakeSearch, makeCtx, serveFake } from "./helpers.ts";
 
 const JSON_HEADERS = {
   "content-type": "application/json",
@@ -14,6 +14,8 @@ const JSON_HEADERS = {
 
 const degoog = serveFake((_request, url) => {
   if (url.pathname === "/healthz") return Response.json({ ok: true });
+  const meta = fakeDegoogMeta(url.pathname);
+  if (meta) return meta;
   if (url.pathname === "/api/search-tabs") {
     return Response.json({
       tabs: [
@@ -270,6 +272,32 @@ describe("streamable http sessions", () => {
       expect(JSON.stringify(called.content)).toContain(ToolName.BundleSearch);
       expect(JSON.stringify(called.content)).not.toContain("Invalid arguments");
     }
+
+    await session.client.close();
+    await land.stop();
+  });
+
+  test("search filters and the api tool come from the docs Degoog publishes", async () => {
+    const land = await liveSidecar();
+    const session = await dialClient(land.mcpUrl);
+
+    const { tools } = await session.client.listTools();
+    const search = tools.find((tool) => tool.name === ToolName.Search);
+    const properties = search?.inputSchema.properties as Record<string, { enum?: string[]; description?: string }>;
+    const api = tools.find((tool) => tool.name === ToolName.Api);
+
+    expect(properties.time?.enum).toEqual(["any", "day", "week"]);
+    expect(properties.region?.description).toBe("Region code");
+    expect(properties.format).toBeUndefined();
+    expect(properties.q).toBeUndefined();
+    expect(api?.description).toContain("plugin-math-get-eval");
+    expect(api?.description).not.toContain("post-plugin-wipe");
+
+    const rejected = await session.client.callTool({
+      name: ToolName.Search,
+      arguments: { query: "kingdom hearts 4 info", time: "fortnight" },
+    });
+    expect(rejected.isError).toBe(true);
 
     await session.client.close();
     await land.stop();

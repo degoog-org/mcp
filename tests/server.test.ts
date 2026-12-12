@@ -7,7 +7,7 @@ import { createSidecar, HttpPath } from "../src/server/http.ts";
 import { SERVER_NAME, SERVER_VERSION } from "../src/server/mcp.ts";
 import { ToolName, type ToolContext } from "../src/tools/context.ts";
 import { registerTools } from "../src/tools/register.ts";
-import { fakeSearch, makeCtx, serveFake } from "./helpers.ts";
+import { fakeDocs, fakeSearch, makeCtx, serveFake } from "./helpers.ts";
 
 const degoog = serveFake((_request, url) =>
   url.pathname === "/healthz"
@@ -18,7 +18,7 @@ const degoog = serveFake((_request, url) =>
 const connect = async (ctx: ToolContext) => {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
-  registerTools(server, { ctx, authRequired: false });
+  registerTools(server, { ctx, authRequired: false, docs: fakeDocs() });
   await server.connect(serverSide);
 
   const client = new Client({ name: "test-client", version: "0.0.0" });
@@ -159,6 +159,20 @@ describe("tool registration", () => {
       expect(tool.description?.length ?? 0).toBeGreaterThan(20);
       expect(tool.annotations?.readOnlyHint).toBe(true);
     }
+
+    await session.close();
+  });
+
+  test("the api tool refreshes its description when Degoog's catalogue changed", async () => {
+    const session = await connect(makeCtx(degoog.url));
+    const describedApi = async () =>
+      (await session.client.listTools()).tools.find((tool) => tool.name === ToolName.Api)?.description;
+
+    expect(await describedApi()).toContain("plugin-math-get-eval");
+
+    await session.client.callTool({ name: ToolName.Api, arguments: { operation: "plugin-math-get-eval" } });
+
+    expect(await describedApi()).toContain("Degoog published no extra operations");
 
     await session.close();
   });

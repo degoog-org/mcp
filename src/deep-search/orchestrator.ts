@@ -1,4 +1,5 @@
 import { ProviderFallback } from "../config/schema.ts";
+import type { SearchFilters } from "../degoog/types.ts";
 import { adapterRequirements } from "../llm/index.ts";
 import {
   errorResult,
@@ -35,7 +36,7 @@ const DEGRADED_NOTE =
 export interface DeepInput {
   query: string;
   type?: string;
-  lang?: string;
+  filters?: SearchFilters;
   signal?: AbortSignal;
 }
 
@@ -82,7 +83,7 @@ const degradeToBundle = async (
   try {
     const outcome = await runBundle(
       ctx,
-      { query: input.query, type: input.type, lang: input.lang },
+      { ...input.filters, query: input.query, type: input.type },
       input.signal,
     );
     logger.info(LOG_NS, `degraded to bundle_search: ${reason}`);
@@ -165,7 +166,7 @@ export const runDeepSearch = async (
           model,
           question: input.query,
           type: input.type,
-          lang: input.lang,
+          filters: input.filters,
           signal: deadline,
         });
 
