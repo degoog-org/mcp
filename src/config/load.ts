@@ -88,6 +88,7 @@ const nonNegative = (value: unknown, fallback: number): number => {
 
 const mergeConfig = (raw: Raw): McpConfig => {
   const server = asRaw(raw.server);
+  const cors = asRaw(server.cors);
   const degoog = asRaw(raw.degoog);
   const output = asRaw(raw.output);
   const search = asRaw(raw.search);
@@ -104,6 +105,10 @@ const mergeConfig = (raw: Raw): McpConfig => {
       port: positive(server.port, d.server.port),
       authTokenEnv: asText(server.authTokenEnv, d.server.authTokenEnv),
       idleTimeout: positive(server.idleTimeout, d.server.idleTimeout),
+      cors: {
+        enabled: asBool(cors.enabled, d.server.cors.enabled),
+        allowOrigin: asText(cors.allowOrigin, d.server.cors.allowOrigin).trim(),
+      },
     },
     degoog: {
       url: asText(degoog.url, d.degoog.url).replace(/\/+$/, ""),
