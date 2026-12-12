@@ -253,6 +253,30 @@ describe("search stream cut-off", () => {
     await server.stop();
   });
 
+  test("a stream that breaks off keeps what arrived", async () => {
+    const server = serveFake(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                new TextEncoder().encode(sseEvent("engine-result", { engine: "Brave", results: [brave] })),
+              );
+              setTimeout(() => controller.error(new Error("connection reset")), 20);
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+    );
+
+    const response = await streamSearch(clientFor(server.url), { query: "bun" });
+
+    expect(response.results).toHaveLength(1);
+    expect(response.partial).toEqual({ reason: SearchCut.Interrupted, stillRunning: [] });
+
+    await server.stop();
+  });
+
   test("still times out when nothing arrived", async () => {
     const server = serveFake(
       () =>

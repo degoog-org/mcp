@@ -84,7 +84,7 @@ export const cutShortNote = (response: DegoogSearchResponse): string | undefined
   if (!cut) return undefined;
   return cut.stillRunning.length
     ? `${cut.stillRunning.join(", ")} still sending results, this list may be incomplete.`
-    : "Degoog had not finished every engine in time, this list may be incomplete.";
+    : "Degoog did not finish every engine, this list may be incomplete.";
 };
 
 export const searchVisible = (opts: VisibleOpts, pack: SearchPack): string =>

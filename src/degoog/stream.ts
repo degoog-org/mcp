@@ -141,6 +141,9 @@ export const streamSearch = async (
       if (event === StreamEventName.ResultsSettled) settled = true;
       if (done || settled) break;
     }
+  } catch (err) {
+    if (signal?.aborted || !results.length) throw err;
+    logger.warn(LOG_NS, "search stream broke off, keeping what arrived", err);
   } finally {
     clearTimeout(timer);
   }
@@ -154,7 +157,7 @@ export const streamSearch = async (
 
   logger.debug(
     LOG_NS,
-    `stream ended by ${done ? "done" : settled ? "settle" : "deadline"} results=${results.length} running=${[...running].join(",")}`,
+    `stream ended by ${done ? "done" : settled ? "settle" : deadline.signal.aborted ? "deadline" : "interruption"} results=${results.length} running=${[...running].join(",")}`,
   );
 
   return {
@@ -169,7 +172,11 @@ export const streamSearch = async (
       ? {}
       : {
           partial: {
-            reason: settled ? SearchCut.Settled : SearchCut.Deadline,
+            reason: settled
+              ? SearchCut.Settled
+              : deadline.signal.aborted
+                ? SearchCut.Deadline
+                : SearchCut.Interrupted,
             stillRunning: [...running],
           },
         }),

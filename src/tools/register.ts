@@ -138,16 +138,22 @@ export const registerTools = (
     async () => asCallResult(await runHealthTool(ctx, options.authRequired)),
   );
 
-  server.registerTool(
+  let advertised = apiDescription(operations);
+  const apiTool = server.registerTool(
     ToolName.Api,
     {
       title: "Degoog API",
-      description: apiDescription(operations),
+      description: advertised,
       inputSchema: apiShape,
       annotations: READ_ONLY,
     },
     async (args, extra) => {
       const current = callableOperations(await loadApiDocs(ctx.client, ctx.cache, extra.signal));
+      const description = apiDescription(current);
+      if (description !== advertised) {
+        advertised = description;
+        apiTool.update({ description });
+      }
       return asCallResult(await runApiTool(ctx, current, args as ApiArgs, extra.signal));
     },
   );

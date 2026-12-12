@@ -26,7 +26,7 @@ Searches read Degoog's result stream rather than waiting for the full response. 
 2. Degoog reporting the results settled, which it does once every engine is done except those still sending results.
 3. `degoog.timeout` running out.
 
-When it stops early, it returns what arrived, names the engines still sending results, and tells the model the list may be incomplete. Those results are not cached, so the next call asks Degoog again. It only fails when nothing arrived at all.
+If the stream breaks off before any of those, that counts as stopping early too. When it stops early, it returns what arrived, names the engines still sending results, and tells the model the list may be incomplete. Those results are not cached, so the next call asks Degoog again. It only fails when nothing arrived at all.
 
 ## Filters
 

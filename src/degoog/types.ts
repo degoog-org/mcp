@@ -53,6 +53,7 @@ export interface DegoogSearchResponse {
 export enum SearchCut {
   Settled = "settled",
   Deadline = "deadline",
+  Interrupted = "interrupted",
 }
 
 export interface SearchCutShort {
