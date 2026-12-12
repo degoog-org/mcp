@@ -3,7 +3,7 @@ import type { ApiCatalogue } from "../src/degoog/api-docs.ts";
 import { DEFAULT_CONFIG } from "../src/config/defaults.ts";
 import type { McpConfig, PartialConfig } from "../src/config/schema.ts";
 import { createClient } from "../src/degoog/client.ts";
-import type { DegoogResult, DegoogSearchResponse } from "../src/degoog/types.ts";
+import { DegoogRoute, type DegoogResult, type DegoogSearchResponse } from "../src/degoog/types.ts";
 import type { ToolContext } from "../src/tools/context.ts";
 
 export interface FakeServer {
@@ -13,6 +13,26 @@ export interface FakeServer {
   authHeaders: Array<string | null>;
   stop: () => Promise<void>;
 }
+
+export const sseEvent = (event: string, data: unknown): string =>
+  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+export const sseResponse = (events: string[]): Response =>
+  new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } });
+
+const asSearchStream = async (answered: Response): Promise<Response> => {
+  if (!answered.ok || !answered.headers.get("content-type")?.includes("json")) return answered;
+  const search = (await answered.json()) as DegoogSearchResponse;
+  return sseResponse([
+    sseEvent("engine-result", { engine: "Fake", results: search.results }),
+    sseEvent("done", {
+      totalTime: search.totalTime,
+      engineTimings: search.engineTimings,
+      relatedSearches: search.relatedSearches,
+      totalPages: search.totalPages,
+    }),
+  ]);
+};
 
 export const serveFake = (
   handler: (request: Request, url: URL) => Response | Promise<Response>,
@@ -38,7 +58,10 @@ export const serveFake = (
         }
       }
 
-      return handler(request, url);
+      if (url.pathname !== DegoogRoute.SearchStream) return handler(request, url);
+      const searchUrl = new URL(url);
+      searchUrl.pathname = DegoogRoute.Search;
+      return asSearchStream(await handler(request, searchUrl));
     },
   });
 
@@ -142,10 +165,10 @@ export const fakeDocs = (): ApiCatalogue => ({
   version: FAKE_DEGOOG_VERSION,
   operations: [
     {
-      id: "get-search",
+      id: "get-search-stream",
       method: "GET",
-      path: "/api/search",
-      response: "json",
+      path: "/api/search/stream",
+      response: "sse",
       query: {
         type: "object",
         required: ["q"],

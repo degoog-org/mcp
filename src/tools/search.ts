@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { OutputMode, TextMode } from "../config/schema.ts";
 import { searchCached } from "../degoog/cached.ts";
+import type { DegoogSearchResponse } from "../degoog/types.ts";
 import { SearchTypeKind, type ResolvedType } from "../degoog/search-types.ts";
 import { filtersFrom } from "../degoog/search-filters.ts";
 import type { ZodShape } from "../degoog/schema-zod.ts";
@@ -56,6 +57,8 @@ export interface SourceRow {
   engines: string[];
   degoogScore: number;
   reasons: string[];
+  image?: string;
+  thumbnail?: string;
 }
 
 export const unknownTypeNote = (searchType: ResolvedType): string | undefined =>
@@ -72,7 +75,17 @@ export const toSourceRow = (result: ShapedResult, index: number): SourceRow => (
   engines: result.engines,
   degoogScore: result.degoogScore,
   reasons: result.reasons,
+  ...(result.image ? { image: result.image } : {}),
+  ...(result.thumbnail ? { thumbnail: result.thumbnail } : {}),
 });
+
+export const cutShortNote = (response: DegoogSearchResponse): string | undefined => {
+  const cut = response.partial;
+  if (!cut) return undefined;
+  return cut.stillRunning.length
+    ? `${cut.stillRunning.join(", ")} still sending results, this list may be incomplete.`
+    : "Degoog had not finished every engine in time, this list may be incomplete.";
+};
 
 export const searchVisible = (opts: VisibleOpts, pack: SearchPack): string =>
   opts.mode === TextMode.Full
@@ -155,6 +168,8 @@ export const runSearchTool = async (
 
     const typeWarning = unknownTypeNote(searchType);
     if (typeWarning) structured.typeWarning = typeWarning;
+    const cutShort = cutShortNote(response);
+    if (response.partial) structured.partial = response.partial;
 
     if (wantsDetail(config.output.mode)) {
       structured.sourceOverlap = pipeline.overlap;
@@ -176,7 +191,7 @@ export const runSearchTool = async (
             domains: pipeline.domains,
             engines: pipeline.engines,
             recommended: recommended.length,
-            note: typeWarning,
+            note: [typeWarning, cutShort].filter(Boolean).join(" ") || undefined,
           },
           results: sources,
         },

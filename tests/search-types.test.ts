@@ -150,7 +150,7 @@ describe("search type routing", () => {
 
     await runSearchTool(ctx, { query: "kingdom hearts", type: "news" });
 
-    expect(server.hits.slice(before)).toContain("GET /api/search?q=kingdom+hearts&type=news");
+    expect(server.hits.slice(before)).toContain("GET /api/search/stream?q=kingdom+hearts&type=news");
   });
 
   test("a legacy engine prefixed type is normalized instead of failing", async () => {

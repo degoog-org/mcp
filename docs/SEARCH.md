@@ -16,7 +16,17 @@ Use scrape if snippets are not enough.
 
 It normalizes the fields, merges results that resolve to the same URL and unions their engines, strips HTML out of titles and snippets, then hands the lot back in Degoog order. Every list has a cap, and every cap reports what it dropped.
 
-`structuredContent` carries the result rows, engine timings, source overlap, related searches, and which ids are worth scraping.
+`structuredContent` carries the result rows, engine timings, source overlap, related searches, and which ids are worth scraping. Image results also carry `image` and `thumbnail`, the original URLs rather than Degoog's proxy links.
+
+## Slow engines
+
+Searches read Degoog's result stream rather than waiting for the full response. Some engines, Google among them, send results a few at a time and can take half a minute to finish. The search stops at the first of:
+
+1. Degoog finishing every engine.
+2. Degoog reporting the results settled, which it does once every engine is done except those still sending results.
+3. `degoog.timeout` running out.
+
+When it stops early, it returns what arrived, names the engines still sending results, and tells the model the list may be incomplete. Those results are not cached, so the next call asks Degoog again. It only fails when nothing arrived at all.
 
 ## Filters
 

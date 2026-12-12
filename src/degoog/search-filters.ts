@@ -8,7 +8,7 @@ const isFilterValue = (value: unknown): value is string | number | boolean =>
   typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 
 export const filterShape = (docs: ApiCatalogue | null): ZodShape =>
-  objectShape(findOperation(docs, "GET", DegoogRoute.Search)?.query, SEARCH_FIELDS_SET_BY_MCP);
+  objectShape(findOperation(docs, "GET", DegoogRoute.SearchStream)?.query, SEARCH_FIELDS_SET_BY_MCP);
 
 export const filtersFrom = (
   args: Record<string, unknown>,

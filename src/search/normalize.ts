@@ -1,4 +1,4 @@
-import type { DegoogResult } from "../degoog/types.ts";
+import { DegoogRoute, type DegoogResult } from "../degoog/types.ts";
 import { cleanTitle, squashSpace, stripMarkup } from "../utils/text.ts";
 import { canonicalUrl, domainOf, isHttpUrl, rootDomain } from "../utils/urls.ts";
 
@@ -12,7 +12,22 @@ export interface NormalResult {
   engines: string[];
   engineScore: number;
   queries: string[];
+  image?: string;
+  thumbnail?: string;
 }
+
+const PROXY_BASE = "http://degoog.invalid";
+
+const imageOrigin = (link: string | undefined): string | undefined => {
+  if (!link) return undefined;
+  try {
+    const parsed = new URL(link, PROXY_BASE);
+    const target = parsed.pathname === DegoogRoute.ProxyImage ? parsed.searchParams.get("url") : link;
+    return target && isHttpUrl(target) ? target : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export const toNormal = (
   result: DegoogResult,
@@ -37,6 +52,8 @@ export const toNormal = (
     engines,
     engineScore: typeof result.score === "number" ? result.score : 0,
     queries: query ? [query] : [],
+    image: imageOrigin(result.imageUrl),
+    thumbnail: imageOrigin(result.thumbnail),
   };
 };
 

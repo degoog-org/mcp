@@ -7,6 +7,8 @@ const mergePair = (base: NormalResult, next: NormalResult): NormalResult => ({
   engines: [...new Set([...base.engines, ...next.engines])],
   engineScore: Math.max(base.engineScore, next.engineScore),
   queries: [...new Set([...base.queries, ...next.queries])],
+  image: base.image ?? next.image,
+  thumbnail: base.thumbnail ?? next.thumbnail,
 });
 
 export const dedupe = (results: NormalResult[]): NormalResult[] => {

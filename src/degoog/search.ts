@@ -28,26 +28,6 @@ export const searchBody = (input: SearchQueryInput): Record<string, unknown> => 
   return body;
 };
 
-export const runSearch = async (
-  client: DegoogClient,
-  input: SearchQueryInput,
-  signal?: AbortSignal,
-): Promise<DegoogSearchResponse> => {
-  if (input.engines?.length) {
-    return client.json<DegoogSearchResponse>({
-      path: DegoogRoute.Search,
-      method: "POST",
-      body: searchBody(input),
-      signal,
-    });
-  }
-  return client.json<DegoogSearchResponse>({
-    path: DegoogRoute.Search,
-    query: searchParams(input),
-    signal,
-  });
-};
-
 export const tabSearch = async (
   client: DegoogClient,
   tab: string,

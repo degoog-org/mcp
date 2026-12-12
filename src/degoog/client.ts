@@ -16,6 +16,12 @@ export class DegoogError extends Error {
   }
 }
 
+export const httpError = (path: string, status: number): DegoogError =>
+  new DegoogError(
+    `Degoog ${path} ${status === 401 ? "authentication rejected" : "request failed"} (HTTP ${status})`,
+    status,
+  );
+
 export interface RequestOptions {
   path: string;
   query?: Record<string, string | number | boolean | undefined>;
@@ -34,6 +40,7 @@ export interface TextResponse {
 
 export interface DegoogClient {
   baseUrl: string;
+  timeout: number;
   hasApiKey: boolean;
   buildUrl: (path: string, query?: RequestOptions["query"]) => string;
   headers: (accept?: string) => Record<string, string>;
@@ -115,13 +122,7 @@ export const createClient = (config: DegoogConfig): DegoogClient => {
 
   const json = <T>(options: RequestOptions): Promise<T> =>
     send(options, async (response, signal) => {
-      if (!response.ok) {
-        const detail = response.status === 401 ? "authentication rejected" : "request failed";
-        throw new DegoogError(
-          `Degoog ${options.path} ${detail} (HTTP ${response.status})`,
-          response.status,
-        );
-      }
+      if (!response.ok) throw httpError(options.path, response.status);
       try {
         return (await response.json()) as T;
       } catch (err) {
@@ -131,5 +132,14 @@ export const createClient = (config: DegoogConfig): DegoogClient => {
       }
     });
 
-  return { baseUrl, hasApiKey: Boolean(apiKey), buildUrl, headers, json, raw, text };
+  return {
+    baseUrl,
+    timeout: config.timeout,
+    hasApiKey: Boolean(apiKey),
+    buildUrl,
+    headers,
+    json,
+    raw,
+    text,
+  };
 };
