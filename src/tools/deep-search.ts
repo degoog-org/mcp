@@ -13,7 +13,7 @@ export const deepOwnShape = {
     .string()
     .optional()
     .describe(
-      "Required. Research question to investigate across several searches. Optional in the schema only so a disabled or misconfigured instance can explain itself instead of returning a schema error.",
+      "Required. Research question in plain language to investigate across several searches; the planner converts it into keyword queries. Optional in the schema only so a disabled or misconfigured instance can explain itself instead of returning a schema error.",
     ),
   type: z.string().optional().describe("Search tab/type, defaults to web."),
 };
