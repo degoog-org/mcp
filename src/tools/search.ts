@@ -25,7 +25,12 @@ import type { ToolContext } from "./context.ts";
 const LOG_NS = "tool-search";
 
 export const searchOwnShape = {
-  query: z.string().min(1).describe("Search query to send to Degoog."),
+  query: z
+    .string()
+    .min(1)
+    .describe(
+      "Keyword-style search query to send to Degoog (terms, not a full question; engines match on terms).",
+    ),
   type: z
     .string()
     .optional()
