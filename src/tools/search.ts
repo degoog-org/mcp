@@ -29,7 +29,7 @@ export const searchOwnShape = {
     .string()
     .min(1)
     .describe(
-      "Keyword-style search query to send to Degoog (terms, not a full question; engines match on terms).",
+      "Keyword-style search query sent straight to Degoog's engines (terms, not a full question).",
     ),
   type: z
     .string()
