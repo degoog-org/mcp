@@ -18,6 +18,10 @@ export const DEFAULT_CONFIG: McpConfig = {
     port: DEFAULT_PORT,
     authTokenEnv: "DEGOOG_MCP_AUTH_TOKEN",
     idleTimeout: 255000,
+    cors: {
+      enabled: false,
+      allowOrigin: "*",
+    },
   },
   degoog: {
     url: DEFAULT_DEGOOG_URL,
@@ -103,6 +107,9 @@ server:
   port: 4443
   authTokenEnv: DEGOOG_MCP_AUTH_TOKEN
   idleTimeout: 255000 # bun caps the socket idle timeout at 255000
+  cors:
+    enabled: false
+    allowOrigin: "*"
 
 degoog:
   url: "${DEFAULT_DEGOOG_URL}"
