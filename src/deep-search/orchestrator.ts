@@ -237,6 +237,6 @@ export const missingQuery = (ctx: ToolContext): ToolResult =>
     ToolErrorKind.Input,
     `query must not be empty. ${statusLine(ctx)}`,
     fallsBackToBundle(ctx)
-      ? 'Call again as { "query": "your research question" }. The same argument works on bundle_search, which needs no provider.'
+      ? 'Call again as { "query": "your research question" }. bundle_search needs no provider and takes the same argument as keywords.'
       : 'Call again as { "query": "your research question" }.',
   );

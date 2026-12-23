@@ -37,11 +37,14 @@ const TIMEOUT_FIX =
   "Raise bundleSearch.timeout in mcp.yml, or lower maxScrapeUrls, maxQueries and scrape.timeout. All of them are milliseconds.";
 
 export const bundleOwnShape = {
-  query: z.string().optional().describe("Single research query."),
+  query: z
+    .string()
+    .optional()
+    .describe("Single keyword-style research query (terms, not a full question)."),
   queries: z
     .array(z.string())
     .optional()
-    .describe("Explicit query list, used instead of query."),
+    .describe("Explicit keyword-style query list, used instead of query."),
   type: z.string().optional().describe("Search tab/type, defaults to web."),
   expandQueries: z
     .boolean()
