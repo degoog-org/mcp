@@ -18,7 +18,7 @@ Anything missing from your file falls back to the default. So does anything unpa
 
 | Section | Covers | Detail |
 | --- | --- | --- |
-| `server` | Bind host, port, auth token env, idle timeout | below |
+| `server` | Bind host, port, auth token env, idle timeout, CORS | below |
 | `degoog` | Your Degoog URL, API key env, timeout | [GETTING_STARTED.md](GETTING_STARTED.md) |
 | `output` | Visible text mode and guidance lines | below |
 | `search` | Result caps and snippet length | [SEARCH.md](SEARCH.md) |
@@ -91,6 +91,19 @@ If a small model answers vaguely despite a rich evidence pack, it is not reading
 Set `DEGOOG_MCP_AUTH_TOKEN` and every `/mcp` request must carry `Authorization: Bearer <token>`. Comparison is timing safe. `/healthz` stays open for orchestrator probes.
 
 Without a token the sidecar is open. Fine on a private Docker network, a bad idea on a public port.
+
+## CORS
+
+Off by default, so browsers on other origins cannot reach `/mcp`. Turn it on for browser based clients such as the `llama-server` WebUI.
+
+```yaml
+server:
+  cors:
+    enabled: true
+    allowOrigin: "http://localhost:8080"
+```
+
+`allowOrigin` takes one origin, or `*` for any. `*` only takes effect while `DEGOOG_MCP_AUTH_TOKEN` is set, otherwise any page you open could use your instance, so the sidecar logs a warning and leaves CORS off.
 
 ## Endpoints
 
